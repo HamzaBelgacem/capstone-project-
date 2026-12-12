@@ -1,0 +1,258 @@
+This update keeps the project aligned with the original capstone goal: process holdings, market variables, optional sentiment inputs, portfolio risk scoring, forecasting logic, and recommendation rules while keeping the system advisory-only rather than trade-executing.
+
+What is now wired
+1. Authentication
+
+Added live auth endpoints:
+
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+POST /api/auth/refresh
+GET  /api/auth/me
+GET  /api/auth/status
+
+Implemented:
+
+JWT access token
+JWT refresh token
+httpOnly cookies
+session refresh endpoint
+password hashing
+protected portfolio routes
+protected analysis route when AUTH_REQUIRED=true
+
+Tokens are not stored in localStorage.
+
+2. Portfolio CRUD
+
+Added full protected portfolio API:
+
+POST   /api/portfolio/create
+GET    /api/portfolio/all
+GET    /api/portfolio/{id}
+PUT    /api/portfolio/{id}/update
+DELETE /api/portfolio/{id}/delete
+POST   /api/portfolio/{id}/holding/add
+DELETE /api/portfolio/{id}/holding/{ticker}/remove
+
+All portfolio operations require an authenticated user.
+
+3. Live news ingestion
+
+Updated:
+
+app/data/news_data.py
+
+Wired providers:
+
+NewsAPI
+Alpha Vantage NEWS_SENTIMENT
+Finnhub company-news
+
+Implemented:
+
+provider fallback chain: NewsAPI -> Alpha Vantage -> Finnhub
+4-hour TTL cache
+headline deduplication
+429 rate-limit handling
+API-key failure handling
+empty result fallback
+malformed JSON handling
+
+Environment variables added:
+
+NEWSAPI_KEY=
+ALPHA_VANTAGE_KEY=
+FINNHUB_KEY=
+NEWS_CACHE_TTL_SECONDS=14400
+4. FinBERT / DistilBERT sentiment
+
+Updated:
+
+app/models/sentiment.py
+
+Implemented:
+
+FinBERT live inference
+DistilBERT fallback
+provider sentiment fallback
+lexicon fallback
+neutral fallback if no news exists
+
+Heavy ML dependencies are separated into:
+
+requirements-ml.txt
+
+Install them with:
+
+pip install -r requirements-ml.txt
+
+The sentiment output now feeds the deterministic recommendation engine. It is not passed directly to the LLM as a decision source.
+
+5. Black-Litterman with market-cap priors
+
+Updated:
+
+app/models/optimization.py
+app/data/market_data.py
+
+Implemented:
+
+market-cap prior weights
+yfinance market-cap metadata
+Alpha Vantage OVERVIEW fallback for market cap
+implied equilibrium returns
+view matrix from forecasting model outputs
+posterior expected returns
+mean-variance fallback if market-cap data is missing
+
+Optimizer output still matches the existing schema:
+
+{
+  "current_weights": {},
+  "optimal_weights": {},
+  "recommended_changes": {}
+}
+
+The optimizer now reports fallback status inside:
+
+optimizer.constraints.black_litterman_status
+6. Historical analysis API
+
+Added:
+
+app/api/history.py
+
+New endpoints:
+
+GET /api/history/runs
+GET /api/history/runs/{run_id}
+GET /api/history/compare?run_a=1&run_b=2
+
+The comparison endpoint returns deltas for:
+
+risk score
+risk level
+annualized volatility
+Sharpe ratio
+VaR
+max drawdown
+7. Database persistence updated
+
+Updated tables/models for:
+
+users
+portfolios
+holdings
+analysis_runs
+risk_scores
+model_forecasts
+recommendations
+news_sentiment
+audit_logs
+
+Analysis runs are now attached to the authenticated user through the portfolio.
+
+8. Next.js frontend scaffold
+
+Added full frontend under:
+
+frontend/
+
+Routes included:
+
+/dashboard
+/login
+/register
+/portfolio/new
+/portfolio/:id
+/portfolio/:id/risk
+/portfolio/:id/recommendations
+/portfolio/:id/forecasts
+/portfolio/:id/sentiment
+/history
+/methodology
+/disclaimer
+
+Charts/components included:
+
+portfolio allocation chart
+sector exposure chart
+risk trend chart
+correlation heatmap
+risk contribution chart
+efficient-frontier proxy chart
+before/after allocation chart
+
+Frontend uses:
+
+Next.js
+TypeScript
+Tailwind
+Recharts
+httpOnly-cookie auth
+automatic refresh retry through /api/auth/refresh
+Tests
+
+I ran the backend test suite after the changes:
+
+10 passed
+
+Covered:
+
+/api/analyse happy path
+invalid ticker rejection
+empty market data handling
+Groq fallback
+risk metrics
+deterministic recommendation engine
+auth registration
+protected portfolio CRUD
+history route access
+Important limitation
+
+The code is wired for live NewsAPI, Alpha Vantage, Finnhub, FinBERT, and DistilBERT, but I could not verify actual live provider responses because no external API keys were provided in the environment. The system degrades safely when keys or ML dependencies are missing.
+
+How to run backend
+cd Testini_Capstone-main
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+
+# macOS/Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload --port 8000
+
+For FinBERT / DistilBERT:
+
+pip install -r requirements-ml.txt
+How to run frontend
+cd frontend
+cp .env.local.example .env.local
+npm install
+npm run dev
+
+Set in frontend/.env.local:
+
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+
+Open:
+
+http://localhost:3000
+Deployment note
+
+The repo now supports a cleaner two-project deployment:
+
+Backend Vercel project root: repository root
+Frontend Vercel project root: frontend/
+
+Deployment instructions were updated in:
+
+DEPLOY_VERCEL.md
+
+Use external PostgreSQL for production persistence. Do not use SQLite on Vercel for persistent data.

@@ -1,0 +1,19 @@
+.venv
+venv
+__pycache__
+.pytest_cache
+*.pyc
+*.pyo
+.env
+.env.*
+!.env.example
+!frontend/.env.local.example
+testini.db
+*.sqlite
+*.sqlite3
+.DS_Store
+.git
+.github
+README_old.md
+# Exclude Next.js app from backend Vercel function bundle. Deploy frontend as a separate Vercel project with root=frontend.
+frontend
